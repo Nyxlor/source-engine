@@ -100,7 +100,7 @@ jobs:
         export SDL2CONFIG="$PWD/ios-deps/bin/sdl2-config"
         export PKG_CONFIG_LIBDIR="$PWD/ios-deps/lib/pkgconfig"
         export IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-        export COMMON_FLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2"
+        export COMMON_FLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -include OpenGLES/ES3/gl.h -include OpenGLES/ES3/glext.h -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2"
         export CC="$(xcrun --sdk iphoneos --find clang)"
         export CXX="$(xcrun --sdk iphoneos --find clang++)"
         export CFLAGS="$COMMON_FLAGS"

@@ -19,9 +19,19 @@ jobs:
         python-version: '3.10'
     - run: brew install cmake pkg-config
 
+    - name: Cache iOS ARM64 Dependencies
+      id: cache-ios-deps
+      uses: actions/cache@v4
+      with:
+        path: |
+          ios-deps
+          lib/darwin/aarch64
+        key: ios-arm64-deps-v1
+
     - name: Build iOS ARM64 Dependencies
+      if: steps.cache-ios-deps.outputs.cache-hit != 'true'
       run: |
-        mkdir -p lib/darwin/aarch64
+        mkdir -p lib/darwin/aarch64 ios-deps/include
 
         SDL_URL="https://github.com""/libsdl-org/SDL.git"
         git clone "$SDL_URL" -b SDL2 --depth 1
@@ -30,6 +40,7 @@ jobs:
         cmake --build . --config Release --target install
         cd ../..
         cp SDL/build-ios/install/lib/*.a lib/darwin/aarch64/
+        cp -R SDL/build-ios/install/include/* ios-deps/include/
 
         FT_URL="https://github.com""/freetype/freetype.git"
         git clone "$FT_URL" --branch VER-2-13-3 --depth 1
@@ -39,6 +50,7 @@ jobs:
         cd ../..
         cp freetype/build-ios/install/lib/libfreetype.a freetype/build-ios/install/lib/libfreetype2.a
         cp freetype/build-ios/install/lib/*.a lib/darwin/aarch64/
+        cp -R freetype/build-ios/install/include/* ios-deps/include/
 
         JPEG_URL="https://github.com""/libjpeg-turbo/libjpeg-turbo.git"
         git clone "$JPEG_URL" --branch 3.0.4 --depth 1
@@ -47,6 +59,7 @@ jobs:
         cmake --build . --config Release --target install
         cd ../..
         cp libjpeg-turbo/build-ios/install/lib/libjpeg*.a lib/darwin/aarch64/
+        cp -R libjpeg-turbo/build-ios/install/include/* ios-deps/include/
 
         PNG_URL="https://github.com""/pnggroup/libpng.git"
         git clone "$PNG_URL" --branch v1.6.44 --depth 1
@@ -56,17 +69,21 @@ jobs:
         cd ../..
         cp libpng/build-ios/install/lib/libpng*.a lib/darwin/aarch64/
         cp libpng/build-ios/install/lib/libpng16.a lib/darwin/aarch64/libpng.a || true
+        cp -R libpng/build-ios/install/include/* ios-deps/include/
+
+        CURL_URL="https://github.com""/curl/curl.git"
+        git clone "$CURL_URL" --branch curl-8_10_1 --depth 1
+        mkdir -p curl/build-ios && cd curl/build-ios
+        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DBUILD_SHARED_LIBS=OFF -DBUILD_CURL_EXE=OFF -DBUILD_TESTING=OFF -DCURL_DISABLE_TESTS=ON -DCURL_USE_OPENSSL=OFF -DCURL_USE_SECTRANSP=OFF -DCURL_USE_LIBPSL=OFF -DHTTP_ONLY=ON -DCMAKE_USE_LIBSSH2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DENABLE_ARES=OFF -DCURL_DISABLE_LDAP=ON
+        cmake --build . --config Release --target install
+        cd ../..
+        cp curl/build-ios/install/lib/libcurl*.a lib/darwin/aarch64/
+        cp -R curl/build-ios/install/include/* ios-deps/include/
 
     - name: Configure and Build Source Engine (iOS)
       run: |
-        export SDL2_DIR="$PWD/SDL/build-ios/install"
-        export FT_DIR="$PWD/freetype/build-ios/install"
-        export JPEG_DIR="$PWD/libjpeg-turbo/build-ios/install"
-        export PNG_DIR="$PWD/libpng/build-ios/install"
-        export PKG_CONFIG_LIBDIR="$SDL2_DIR/lib/pkgconfig:$FT_DIR/lib/pkgconfig:$JPEG_DIR/lib/pkgconfig:$PNG_DIR/lib/pkgconfig"
-
         export IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-        export COMMON_FLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -I$SDL2_DIR/include/SDL2 -I$FT_DIR/include/freetype2 -I$JPEG_DIR/include -I$PNG_DIR/include"
+        export COMMON_FLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2"
         export CC="$(xcrun --sdk iphoneos --find clang)"
         export CXX="$(xcrun --sdk iphoneos --find clang++)"
         export CFLAGS="$COMMON_FLAGS"

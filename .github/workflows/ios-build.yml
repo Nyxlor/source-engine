@@ -1,3 +1,4 @@
+
 name: iOS Native Build
 
 on:
@@ -8,189 +9,210 @@ jobs:
     runs-on: macos-latest
 
     steps:
-    - name: Checkout Source Code
-      uses: actions/checkout@v4
-      with:
-        submodules: recursive
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-    - name: Set up Python and CMake
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.10'
-    - run: brew install cmake pkg-config
+      - name: Set up Python and CMake
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
 
-    - name: Cache iOS ARM64 Dependencies
-      id: cache-ios-deps
-      uses: actions/cache@v4
-      with:
-        path: |
-          ios-deps
-          lib/darwin/aarch64
-        key: ios-arm64-deps-v3
+      - name: Install Build Tools
+        run: brew install cmake pkg-config
 
-    - name: Build iOS ARM64 Dependencies
-      if: steps.cache-ios-deps.outputs.cache-hit != 'true'
-      run: |
-        mkdir -p lib/darwin/aarch64 ios-deps/include ios-deps/lib/pkgconfig ios-deps/bin
+      - name: Cache iOS ARM64 Dependencies
+        id: cache-ios-deps
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios-deps
+            lib/darwin/aarch64
+          key: ios-arm64-deps-v3
 
-        SDL_URL="https://github.com""/libsdl-org/SDL.git"
-        git clone "$SDL_URL" -b SDL2 --depth 1
-        mkdir -p SDL/build-ios && cd SDL/build-ios
-        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DSDL_SHARED=OFF -DSDL_STATIC=ON
-        cmake --build . --config Release --target install
-        cd ../..
-        cp SDL/build-ios/install/lib/*.a lib/darwin/aarch64/
-        cp -R SDL/build-ios/install/include/* ios-deps/include/
-        cp -R SDL/build-ios/install/lib/pkgconfig/* ios-deps/lib/pkgconfig/ 2>/dev/null || true
+      - name: Build iOS ARM64 Dependencies
+        if: steps.cache-ios-deps.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p lib/darwin/aarch64 ios-deps/include ios-deps/lib/pkgconfig ios-deps/bin
 
-        FT_URL="https://github.com""/freetype/freetype.git"
-        git clone "$FT_URL" --branch VER-2-13-3 --depth 1
-        mkdir -p freetype/build-ios && cd freetype/build-ios
-        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DBUILD_SHARED_LIBS=OFF -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON -DFT_DISABLE_BROTLI=ON
-        cmake --build . --config Release --target install
-        cd ../..
-        cp freetype/build-ios/install/lib/libfreetype.a freetype/build-ios/install/lib/libfreetype2.a
-        cp freetype/build-ios/install/lib/*.a lib/darwin/aarch64/
-        cp -R freetype/build-ios/install/include/* ios-deps/include/
-        cp -R freetype/build-ios/install/lib/pkgconfig/* ios-deps/lib/pkgconfig/ 2>/dev/null || true
+          SDL_URL="https://github.com""/libsdl-org/SDL.git"
+          git clone "$SDL_URL" -b SDL2 --depth 1
+          mkdir -p SDL/build-ios && cd SDL/build-ios
+          cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DSDL_SHARED=OFF -DSDL_STATIC=ON
+          cmake --build . --config Release --target install
+          cd ../..
+          cp SDL/build-ios/install/lib/*.a lib/darwin/aarch64/
+          cp -R SDL/build-ios/install/include/* ios-deps/include/
+          cp -R SDL/build-ios/install/lib/pkgconfig/* ios-deps/lib/pkgconfig/ 2>/dev/null || true
 
-        JPEG_URL="https://github.com""/libjpeg-turbo/libjpeg-turbo.git"
-        git clone "$JPEG_URL" --branch 3.0.4 --depth 1
-        mkdir -p libjpeg-turbo/build-ios && cd libjpeg-turbo/build-ios
-        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_SIMD=OFF -DWITH_TURBOJPEG=OFF
-        cmake --build . --config Release --target install
-        cd ../..
-        cp libjpeg-turbo/build-ios/install/lib/libjpeg*.a lib/darwin/aarch64/
-        cp -R libjpeg-turbo/build-ios/install/include/* ios-deps/include/
+          FT_URL="https://github.com""/freetype/freetype.git"
+          git clone "$FT_URL" --branch VER-2-13-3 --depth 1
+          mkdir -p freetype/build-ios && cd freetype/build-ios
+          cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DBUILD_SHARED_LIBS=OFF -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON -DFT_DISABLE_BROTLI=ON
+          cmake --build . --config Release --target install
+          cd ../..
+          cp freetype/build-ios/install/lib/libfreetype.a freetype/build-ios/install/lib/libfreetype2.a
+          cp freetype/build-ios/install/lib/*.a lib/darwin/aarch64/
+          cp -R freetype/build-ios/install/include/* ios-deps/include/
+          cp -R freetype/build-ios/install/lib/pkgconfig/* ios-deps/lib/pkgconfig/ 2>/dev/null || true
 
-        PNG_URL="https://github.com""/pnggroup/libpng.git"
-        git clone "$PNG_URL" --branch v1.6.44 --depth 1
-        mkdir -p libpng/build-ios && cd libpng/build-ios
-        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DPNG_SHARED=OFF -DPNG_STATIC=ON -DPNG_TESTS=OFF -DPNG_EXECUTABLES=OFF
-        cmake --build . --config Release --target install
-        cd ../..
-        cp libpng/build-ios/install/lib/libpng*.a lib/darwin/aarch64/
-        cp libpng/build-ios/install/lib/libpng16.a lib/darwin/aarch64/libpng.a || true
-        cp -R libpng/build-ios/install/include/* ios-deps/include/
+          JPEG_URL="https://github.com""/libjpeg-turbo/libjpeg-turbo.git"
+          git clone "$JPEG_URL" --branch 3.0.4 --depth 1
+          mkdir -p libjpeg-turbo/build-ios && cd libjpeg-turbo/build-ios
+          cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_SIMD=OFF -DWITH_TURBOJPEG=OFF
+          cmake --build . --config Release --target install
+          cd ../..
+          cp libjpeg-turbo/build-ios/install/lib/libjpeg*.a lib/darwin/aarch64/
+          cp -R libjpeg-turbo/build-ios/install/include/* ios-deps/include/
 
-        CURL_URL="https://github.com""/curl/curl.git"
-        git clone "$CURL_URL" --branch curl-8_10_1 --depth 1
-        mkdir -p curl/build-ios && cd curl/build-ios
-        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DBUILD_SHARED_LIBS=OFF -DBUILD_CURL_EXE=OFF -DBUILD_TESTING=OFF -DCURL_DISABLE_TESTS=ON -DCURL_USE_OPENSSL=OFF -DCURL_USE_SECTRANSP=OFF -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF -DCURL_USE_LIBIDN2=OFF -DHTTP_ONLY=ON -DCMAKE_USE_LIBSSH2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DENABLE_ARES=OFF -DCURL_DISABLE_LDAP=ON
-        cmake --build . --config Release --target install
-        cd ../..
-        cp curl/build-ios/install/lib/libcurl*.a lib/darwin/aarch64/
-        cp -R curl/build-ios/install/include/* ios-deps/include/
+          PNG_URL="https://github.com""/pnggroup/libpng.git"
+          git clone "$PNG_URL" --branch v1.6.44 --depth 1
+          mkdir -p libpng/build-ios && cd libpng/build-ios
+          cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DPNG_SHARED=OFF -DPNG_STATIC=ON -DPNG_TESTS=OFF -DPNG_EXECUTABLES=OFF
+          cmake --build . --config Release --target install
+          cd ../..
+          cp libpng/build-ios/install/lib/libpng*.a lib/darwin/aarch64/
+          cp libpng/build-ios/install/lib/libpng16.a lib/darwin/aarch64/libpng.a || true
+          cp -R libpng/build-ios/install/include/* ios-deps/include/
 
-    - name: Configure and Build Source Engine (iOS)
-      run: |
-        set -o pipefail
+          CURL_URL="https://github.com""/curl/curl.git"
+          git clone "$CURL_URL" --branch curl-8_10_1 --depth 1
+          mkdir -p curl/build-ios && cd curl/build-ios
+          cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DBUILD_SHARED_LIBS=OFF -DBUILD_CURL_EXE=OFF -DBUILD_TESTING=OFF -DCURL_DISABLE_TESTS=ON -DCURL_USE_OPENSSL=OFF -DCURL_USE_SECTRANSP=OFF -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF -DCURL_USE_LIBIDN2=OFF -DHTTP_ONLY=ON -DCMAKE_USE_LIBSSH2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DENABLE_ARES=OFF -DCURL_DISABLE_LDAP=ON
+          cmake --build . --config Release --target install
+          cd ../..
+          cp curl/build-ios/install/lib/libcurl*.a lib/darwin/aarch64/
+          cp -R curl/build-ios/install/include/* ios-deps/include/
 
-        mkdir -p "$PWD/ios-deps/bin" "$PWD/ios-deps/include" "$PWD/ios-deps/frameworks/SDL2.framework"
-        printf '#pragma once\n#include <stdlib.h>\n#include <alloca.h>\n#include <malloc/malloc.h>\n' > "$PWD/ios-deps/include/malloc.h"
+      - name: Configure and Build Source Engine (iOS)
+        run: |
+          set -o pipefail
 
-        cp "$PWD/lib/darwin/aarch64/libSDL2.a" "$PWD/ios-deps/frameworks/SDL2.framework/SDL2"
-        rm -rf "$PWD/ios-deps/frameworks/SDL2.framework/Headers"
-        cp -R "$PWD/ios-deps/include/SDL2" "$PWD/ios-deps/frameworks/SDL2.framework/Headers"
-        printf '%s\n' \
-          '<?xml version="1.0" encoding="UTF-8"?>' \
-          '<plist version="1.0">' \
-          '<dict>' \
-          '  <key>CFBundleExecutable</key><string>SDL2</string>' \
-          '  <key>CFBundleIdentifier</key><string>org.libsdl.SDL2</string>' \
-          '  <key>CFBundlePackageType</key><string>FMWK</string>' \
-          '  <key>CFBundleVersion</key><string>2.30.0</string>' \
-          '</dict>' \
-          '</plist>' > "$PWD/ios-deps/frameworks/SDL2.framework/Info.plist"
+          mkdir -p "$PWD/ios-deps/bin" "$PWD/ios-deps/include" "$PWD/ios-deps/frameworks/SDL2.framework"
+          printf '#pragma once\n#include <stdlib.h>\n#include <alloca.h>\n#include <malloc/malloc.h>\n' > "$PWD/ios-deps/include/malloc.h"
 
-        cat > "$PWD/ios-deps/bin/sdl2-config" <<EOF
-        #!/bin/sh
-        for arg in "\$@"; do
-          case "\$arg" in
-            --version) echo "2.30.0" ;;
-            --cflags) echo "-I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -D_THREAD_SAFE" ;;
-            --libs|--static-libs) echo "-F$PWD/ios-deps/frameworks -framework SDL2" ;;
-          esac
-        done
-        EOF
-        chmod +x "$PWD/ios-deps/bin/sdl2-config"
+          cp "$PWD/lib/darwin/aarch64/libSDL2.a" "$PWD/ios-deps/frameworks/SDL2.framework/SDL2"
+          rm -rf "$PWD/ios-deps/frameworks/SDL2.framework/Headers"
+          cp -R "$PWD/ios-deps/include/SDL2" "$PWD/ios-deps/frameworks/SDL2.framework/Headers"
 
-        python3 - <<'EOF'
-        import os, re
-        path = "common/GL/glext.h"
-        with open(path, "r", encoding="utf-8", errors="ignore") as f:
-            src = f.read()
-        src = re.sub(r"const\s+GLchar\s*\*\s*\*", "const GLchar* const *", src)
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(src)
+          printf '%s\n' \
+            '<?xml version="1.0" encoding="UTF-8"?>' \
+            '<plist version="1.0">' \
+            '<dict>' \
+            '  <key>CFBundleExecutable</key><string>SDL2</string>' \
+            '  <key>CFBundleIdentifier</key><string>org.libsdl.SDL2</string>' \
+            '  <key>CFBundlePackageType</key><string>FMWK</string>' \
+            '  <key>CFBundleVersion</key><string>2.30.0</string>' \
+            '</dict>' \
+            '</plist>' > "$PWD/ios-deps/frameworks/SDL2.framework/Info.plist"
 
-        sdlmgr = "appframework/sdlmgr.cpp"
-        with open(sdlmgr, "r", encoding="utf-8", errors="ignore") as f:
-            lines = f.readlines()
-        egl_hint = re.compile(r"\b(EGL|eglGet|eglInitialize|eglChoose|eglCreate|eglQuery|NativeDisplayType|dlopen|dlsym|RTLD_LAZY)\b")
-        ifdef_pat = re.compile(r"^(\s*)#\s*ifdef\s+(ANDROID|TOGLES)\b(.*)$")
-        cond_pat = re.compile(r"^(\s*#\s*(?:if|elif)\s+)(.*)$")
-        togles_pat = re.compile(r"\bdefined\s*\(\s*(?:ANDROID|TOGLES)\s*\)|\bdefined\s+(?:ANDROID|TOGLES)\b")
-        out = []
-        for i, line in enumerate(lines):
-            window = "".join(lines[i:min(len(lines), i + 25)])
-            m_def = ifdef_pat.match(line)
-            m_cond = cond_pat.match(line)
-            if m_def and egl_hint.search(window):
-                line = f"{m_def.group(1)}#if defined(ANGLE) || (defined({m_def.group(2)}) && !defined(IOS)){m_def.group(3)}\n"
-            elif m_cond and togles_pat.search(m_cond.group(2)) and egl_hint.search(window):
-                line = f"{m_cond.group(1)}defined(ANGLE) || (({m_cond.group(2).strip()}) && !defined(IOS))\n"
-            out.append(line)
-        with open(sdlmgr, "w", encoding="utf-8") as f:
-            f.writelines(out)
+          cat > "$PWD/ios-deps/bin/sdl2-config" <<EOF
+          #!/bin/sh
+          for arg in "\$@"; do
+            case "\$arg" in
+              --version) echo "2.30.0" ;;
+              --cflags) echo "-I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -D_THREAD_SAFE" ;;
+              --libs|--static-libs) echo "-F$PWD/ios-deps/frameworks -framework SDL2" ;;
+            esac
+          done
+          EOF
 
-        inc_egl_pat = re.compile(r'^\s*#\s*include\s+[<"]EGL/[^>"]+[>"]')
-        inc_malloc_pat = re.compile(r'^(\s*#\s*include\s+)[<"]malloc\.h[>"]')
-        src_exts = (".h", ".hpp", ".hxx", ".hh", ".cpp", ".cxx", ".cc", ".c", ".mm", ".m")
-        skip_dirs = {".git", "build", "SDL", "freetype", "libjpeg-turbo", "libpng", "curl", "ios-deps"}
-        for root, dirs, files in os.walk("."):
-            dirs[:] = [d for d in dirs if d not in skip_dirs]
-            for name in files:
-                if name.lower().endswith(src_exts):
-                    fpath = os.path.join(root, name)
-                    with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
-                        flines = f.readlines()
-                    changed = False
-                    new_lines = []
-                    for fline in flines:
-                        if inc_egl_pat.match(fline):
-                            new_lines.append(f"#if defined(ANGLE) || !defined(IOS)\n{fline}#endif\n")
-                            changed = True
-                        elif inc_malloc_pat.match(fline):
-                            new_lines.append(inc_malloc_pat.sub(r"\1<malloc/malloc.h>", fline))
-                            changed = True
-                        else:
-                            new_lines.append(fline)
-                    if changed:
-                        with open(fpath, "w", encoding="utf-8") as f:
-                            f.writelines(new_lines)
-        EOF
+          chmod +x "$PWD/ios-deps/bin/sdl2-config"
 
-        export SDL2CONFIG="$PWD/ios-deps/bin/sdl2-config"
-        export PKG_CONFIG_LIBDIR="$PWD/ios-deps/lib/pkgconfig"
-        export IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-        export COMMON_FLAGS="-w -arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -include alloca.h -include OpenGLES/ES3/gl.h -include OpenGLES/ES3/glext.h -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2 -F$PWD/ios-deps/frameworks"
-        export CC="$(xcrun --sdk iphoneos --find clang)"
-        export CXX="$(xcrun --sdk iphoneos --find clang++)"
-        export CFLAGS="$COMMON_FLAGS"
-        export CXXFLAGS="$COMMON_FLAGS"
-        export LDFLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -F$PWD/ios-deps/frameworks -L$PWD/lib/darwin/aarch64 -lz"
+          python3 - <<'EOF'
+          import os, re
 
-        python3 waf configure --ios --togles --skip-sdl2-sanity-check -T release || {
-          echo "=== WAF HELP ==="
-          python3 waf --help | grep -i -E "ios|angle|togles|sdl" || true
-          cat build/config.log || true
-          exit 1
-        }
+          path = "common/GL/glext.h"
+          with open(path, "r", encoding="utf-8", errors="ignore") as f:
+              src = f.read()
+          src = re.sub(r"const\s+GLchar\s*\*\s*\*", "const GLchar* const *", src)
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(src)
 
-        python3 waf build -k 0 2>&1 | tee build.log || {
-          echo "=== BENZERSIZ DERLEME VE LINK HATALARI ==="
-          grep -E "fatal error:|error:|Undefined symbols|ld:" build.log | sort -u | head -n 60
-          grep -A 15 "Undefined symbols" build.log | head -n 45 || true
-          exit 1
-        }
+          sdlmgr = "appframework/sdlmgr.cpp"
+          with open(sdlmgr, "r", encoding="utf-8", errors="ignore") as f:
+              lines = f.readlines()
+
+          egl_hint = re.compile(r"\b(EGL|eglGet|eglInitialize|eglChoose|eglCreate|eglQuery|NativeDisplayType|dlopen|dlsym|RTLD_LAZY)\b")
+          ifdef_pat = re.compile(r"^(\s*)#\s*ifdef\s+(ANDROID|TOGLES)\b(.*)$")
+          cond_pat = re.compile(r"^(\s*#\s*(?:if|elif)\s+)(.*)$")
+          togles_pat = re.compile(r"\bdefined\s*\(\s*(?:ANDROID|TOGLES)\s*\)|\bdefined\s+(?:ANDROID|TOGLES)\b")
+
+          out = []
+          for i, line in enumerate(lines):
+              window = "".join(lines[i:min(len(lines), i + 25)])
+              m_def = ifdef_pat.match(line)
+              m_cond = cond_pat.match(line)
+
+              if m_def and egl_hint.search(window):
+                  line = f"{m_def.group(1)}#if defined(ANGLE) || (defined({m_def.group(2)}) && !defined(IOS)){m_def.group(3)}\n"
+              elif m_cond and togles_pat.search(m_cond.group(2)) and egl_hint.search(window):
+                  line = f"{m_cond.group(1)}defined(ANGLE) || (({m_cond.group(2).strip()}) && !defined(IOS))\n"
+
+              out.append(line)
+
+          with open(sdlmgr, "w", encoding="utf-8") as f:
+              f.writelines(out)
+
+          inc_egl_pat = re.compile(r'^\s*#\s*include\s+[<"]EGL/[^>"]+[>"]')
+          inc_malloc_pat = re.compile(r'^(\s*#\s*include\s+)[<"]malloc\.h[>"]')
+
+          src_exts = (".h", ".hpp", ".hxx", ".hh", ".cpp", ".cxx", ".cc", ".c", ".mm", ".m")
+          skip_dirs = {".git", "build", "SDL", "freetype", "libjpeg-turbo", "libpng", "curl", "ios-deps"}
+
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [d for d in dirs if d not in skip_dirs]
+
+              for name in files:
+                  if name.lower().endswith(src_exts):
+                      fpath = os.path.join(root, name)
+
+                      with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
+                          flines = f.readlines()
+
+                      changed = False
+                      new_lines = []
+
+                      for fline in flines:
+                          if inc_egl_pat.match(fline):
+                              new_lines.append(f"#if defined(ANGLE) || !defined(IOS)\n{fline}#endif\n")
+                              changed = True
+                          elif inc_malloc_pat.match(fline):
+                              new_lines.append(inc_malloc_pat.sub(r"\1<malloc/malloc.h>", fline))
+                              changed = True
+                          else:
+                              new_lines.append(fline)
+
+                      if changed:
+                          with open(fpath, "w", encoding="utf-8") as f:
+                              f.writelines(new_lines)
+          EOF
+
+          export SDL2CONFIG="$PWD/ios-deps/bin/sdl2-config"
+          export PKG_CONFIG_LIBDIR="$PWD/ios-deps/lib/pkgconfig"
+          export IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+
+          export COMMON_FLAGS="-w -arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -include alloca.h -include OpenGLES/ES3/gl.h -include OpenGLES/ES3/glext.h -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2 -F$PWD/ios-deps/frameworks"
+
+          export CC="$(xcrun --sdk iphoneos --find clang)"
+          export CXX="$(xcrun --sdk iphoneos --find clang++)"
+          export CFLAGS="$COMMON_FLAGS"
+          export CXXFLAGS="$COMMON_FLAGS"
+          export LDFLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -F$PWD/ios-deps/frameworks -L$PWD/lib/darwin/aarch64 -lz"
+
+          python3 waf configure --ios --togles --skip-sdl2-sanity-check -T release
+
+          python3 waf build 2>&1 | tee build.log
+
+          mkdir -p ios-out
+          find build -type f \( -name "*.dylib" -o -name "*launcher*" \) -exec cp {} ios-out/ \;
+
+          ls -la ios-out
+
+      - name: Upload Compiled iOS Engine Outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-source-engine-build
+          path: ios-out
+          if-no-files-found: error

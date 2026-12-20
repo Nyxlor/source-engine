@@ -492,7 +492,7 @@ jobs:
           )
 
           ifdef_pat = re.compile(
-              r"^(\s*)#\sifdef\s+(ANDROID|TOGLES)\b(.)$"
+              r"^(\s*)#\s*ifdef\s+(ANDROID|TOGLES)\b(.*)$"
           )
 
           cond_pat = re.compile(

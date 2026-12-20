@@ -1,0 +1,62 @@
+name: iOS Native Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+    - name: Checkout Source Code
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+
+    - name: Set up Python and CMake
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+    - run: brew install cmake pkg-config
+
+    - name: Build SDL2 and FreeType2 for iOS (ARM64)
+      run: |
+        SDL_URL="https://github.com"
+        git clone "$SDL_URL" -b SDL2 --depth 1
+        mkdir -p SDL/build-ios && cd SDL/build-ios
+        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DSDL_SHARED=OFF -DSDL_STATIC=ON
+        cmake --build . --config Release --target install
+        cd ../..
+
+        FT_URL="https://github.com"
+        git clone "$FT_URL" --branch VER-2-13-3 --depth 1
+        mkdir -p freetype/build-ios && cd freetype/build-ios
+        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DBUILD_SHARED_LIBS=OFF -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON -DFT_DISABLE_BROTLI=ON
+        cmake --build . --config Release --target install
+
+    - name: Configure and Build Source Engine (iOS)
+      run: |
+        export SDL2_DIR="$PWD/SDL/build-ios/install"
+        export FT_DIR="$PWD/freetype/build-ios/install"
+        export PKG_CONFIG_LIBDIR="$SDL2_DIR/lib/pkgconfig:$FT_DIR/lib/pkgconfig"
+
+        export IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+        export COMMON_FLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -I$SDL2_DIR/include/SDL2 -I$FT_DIR/include/freetype2"
+        export CC="$(xcrun --sdk iphoneos --find clang)"
+        export CXX="$(xcrun --sdk iphoneos --find clang++)"
+        export CFLAGS="$COMMON_FLAGS"
+        export CXXFLAGS="$COMMON_FLAGS"
+        export LDFLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -L$SDL2_DIR/lib -L$FT_DIR/lib -lz"
+
+        python3 waf configure --ios --togles --skip-sdl2-sanity-check -T release || {
+          echo "=== WAF HELP ==="
+          python3 waf --help | grep -i -E "ios|angle|togles|sdl" || true
+          cat build/config.log || true
+          exit 1
+        }
+        set -o pipefail
+        python3 waf build 2>&1 | tee build.log || {
+          echo "=== GERCEK DERLEME HATALARI ==="
+          grep -n -E "fatal error:|error:" build.log | head -n 40
+          exit 1
+        }

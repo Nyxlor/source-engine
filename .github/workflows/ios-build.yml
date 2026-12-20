@@ -1,3 +1,4 @@
+
 name: iOS Native Build
 
 on:
@@ -8,31 +9,647 @@ jobs:
     runs-on: macos-latest
 
     steps:
+      # 1. Checkout Source Code
       - name: Checkout Source Code
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Inspect L4D2 VPC Targets and Engine Game Wscripts
+      # 2. Download and Wire L4D2 Game Source
+      - name: Download and Wire L4D2 Game Source
         env:
           GH_TOKEN: ${{ secrets.L4D2_SRC_TOKEN }}
         run: |
           mkdir -p l4d2_src
+
           gh release download v1 \
             --repo NyXlor/Left-4-dead-2-srcios \
             --pattern "*.zip" \
             --dir l4d2_src
+
           unzip -q l4d2_src/*.zip -d l4d2_src
           rm -rf l4d2_src/__MACOSX
           find l4d2_src -name "._*" -delete
 
-          echo "=== ENGINE GAME WSCRIPTS ==="
-          find game -maxdepth 2 -name "wscript" | sort || true
-          echo "=== TOP LEVEL WSCRIPT GAME REFERENCES ==="
-          grep -n -E "game/client|game/server|client|server" wscript | head -n 40 || true
+          cp game/client/wscript /tmp/engine_client_wscript
+          cp game/server/wscript /tmp/engine_server_wscript
 
-          echo "=== CLIENT_LEFT4DEAD2.VPC ==="
-          cat l4d2_src/client/client_left4dead2.vpc
+          cp -R l4d2_src/client/* game/client/
+          cp -R l4d2_src/server/* game/server/
+          cp -R l4d2_src/shared/* game/shared/
 
-          echo "=== SERVER_LEFT4DEAD2.VPC ==="
-          cat l4d2_src/server/server_left4dead2.vpc
+          cp /tmp/engine_client_wscript game/client/wscript
+          cp /tmp/engine_server_wscript game/server/wscript
+
+          python3 - <<'PYTHON'
+          import os
+          import re
+
+          file_re = re.compile(
+              r'^\s*(-?)\$File\s+"([^"]+)"(.*)$',
+              re.IGNORECASE
+          )
+          inc_re = re.compile(
+              r'^\s*\$Include\s+"([^"]+)"',
+              re.IGNORECASE
+          )
+
+          def parse_vpc(vpc_path, base_dir, ordered, seen):
+              if not os.path.isfile(vpc_path):
+                  return
+
+              with open(vpc_path, "r", encoding="utf-8", errors="ignore") as f:
+                  for raw in f:
+                      line = raw.split("//", 1)[0].strip()
+
+                      if not line:
+                          continue
+
+                      m_inc = inc_re.match(line)
+
+                      if m_inc:
+                          inc_file = m_inc.group(1).replace("\\", "/")
+                          inc_file = inc_file.replace("$SRCDIR", ".")
+
+                          cand = (
+                              inc_file
+                              if os.path.isfile(inc_file)
+                              else os.path.join(base_dir, inc_file)
+                          )
+
+                          parse_vpc(
+                              cand,
+                              os.path.dirname(cand),
+                              ordered,
+                              seen
+                          )
+                          continue
+
+                      m_f = file_re.match(line)
+
+                      if not m_f:
+                          continue
+
+                      sign, path_str, cond = (
+                          m_f.group(1),
+                          m_f.group(2),
+                          m_f.group(3)
+                      )
+
+                      if any(
+                          tok in cond.upper()
+                          for tok in ("$WIN32", "$X360", "$LINUX", "$PS3")
+                      ):
+                          if (
+                              "!$X360" not in cond.upper()
+                              and "!$WIN32" not in cond.upper()
+                          ):
+                              continue
+
+                      norm = path_str.replace("\\", "/")
+
+                      if norm.startswith("$SRCDIR/"):
+                          full = norm[len("$SRCDIR/"):]
+                      else:
+                          full = os.path.normpath(
+                              os.path.join(base_dir, norm)
+                          )
+
+                      if not full.lower().endswith(
+                          (".cpp", ".c", ".cc", ".cxx", ".mm")
+                      ):
+                          continue
+
+                      if sign == "-":
+                          seen.discard(full)
+
+                          if full in ordered:
+                              ordered.remove(full)
+                      else:
+                          if os.path.isfile(full) and full not in seen:
+                              seen.add(full)
+                              ordered.append(full)
+
+          def write_wscript(
+              vpc_file,
+              base_dir,
+              out_wscript,
+              target_name,
+              defines,
+              includes
+          ):
+              ordered = []
+              seen = set()
+
+              parse_vpc(vpc_file, base_dir, ordered, seen)
+
+              rel_sources = [
+                  os.path.relpath(p, base_dir).replace("\\", "/")
+                  for p in ordered
+              ]
+
+              print(f"{target_name}: {len(rel_sources)} kaynak dosya")
+
+              content = (
+                  "def options(opt):\n"
+                  "\tpass\n\n"
+                  "def configure(conf):\n"
+                  "\tpass\n\n"
+                  "def build(bld):\n"
+                  f"\tsources = {rel_sources!r}\n"
+                  f"\tincludes = {includes!r}\n"
+                  f"\tdefines = {defines!r}\n"
+                  "\tbld.shlib(\n"
+                  "\t\tsource = sources,\n"
+                  f"\t\ttarget = {target_name!r},\n"
+                  "\t\tfeatures = 'c cxx',\n"
+                  "\t\tincludes = includes,\n"
+                  "\t\tdefines = defines,\n"
+                  "\t\tuse = 'tier0 tier1 tier2 tier3 vstdlib mathlib vgui_controls vtf choreoobjects dmxloader particles',\n"
+                  "\t\tinstall_path = bld.env.LIBDIR,\n"
+                  "\t\tsubsystem = bld.env.MSVC_SUBSYSTEM,\n"
+                  "\t)\n"
+              )
+
+              with open(out_wscript, "w", encoding="utf-8") as f:
+                  f.write(content)
+
+          client_incs = [
+              ".",
+              "terror",
+              "terror/vgui",
+              "../shared",
+              "../shared/terror",
+              "cstrike",
+              "cstrike/vgui",
+              "../shared/cstrike",
+              "game_controls",
+              "nextbot",
+              "clientgameui",
+          ]
+
+          client_defs = [
+              "CLIENT_DLL",
+              "CSTRIKE_DLL",
+              "TERROR",
+              "TERRORANIMSTATE",
+              "NO_STEAM"
+          ]
+
+          write_wscript(
+              "game/client/client_left4dead2.vpc",
+              "game/client",
+              "game/client/wscript",
+              "client",
+              client_defs,
+              client_incs,
+          )
+
+          server_incs = [
+              ".",
+              "nextbot",
+              "nextbot/player",
+              "nextbot/path",
+              "terror",
+              "../shared",
+              "../shared/terror",
+              "../shared/cstrike/control",
+              "../shared/cstrike",
+              "cstrike",
+              "cstrike/bot",
+              "cstrike/bot/states",
+              "../shared/cstrike/bot",
+              "cstrike/hostage",
+              "cstrike/control",
+          ]
+
+          server_defs = [
+              "GAME_DLL",
+              "BOTS",
+              "CSTRIKE_DLL",
+              "TERROR",
+              "TERRORANIMSTATE",
+              "NO_STEAM"
+          ]
+
+          write_wscript(
+              "game/server/server_left4dead2.vpc",
+              "game/server",
+              "game/server/wscript",
+              "server",
+              server_defs,
+              server_incs,
+          )
+          PYTHON
+
+      # 3. Set up Python and CMake
+      - name: Set up Python and CMake
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      # 4. Install Build Tools
+      - name: Install Build Tools
+        run: brew install cmake pkg-config
+
+      # 5. Cache iOS ARM64 Dependencies
+      - name: Cache iOS ARM64 Dependencies
+        id: cache-ios-deps
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios-deps
+            lib/darwin/aarch64
+          key: ios-arm64-deps-v3
+
+      # 6. Build iOS ARM64 Dependencies
+      - name: Build iOS ARM64 Dependencies
+        if: steps.cache-ios-deps.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p lib/darwin/aarch64
+          mkdir -p ios-deps/include
+          mkdir -p ios-deps/lib/pkgconfig
+          mkdir -p ios-deps/bin
+
+          # SDL2
+          SDL_URL="https://github.com""/libsdl-org/SDL.git"
+          git clone "$SDL_URL" -b SDL2 --depth 1
+
+          mkdir -p SDL/build-ios
+          cd SDL/build-ios
+
+          cmake .. \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+            -DCMAKE_INSTALL_PREFIX=$PWD/install \
+            -DSDL_SHARED=OFF \
+            -DSDL_STATIC=ON
+
+          cmake --build . --config Release --target install
+
+          cd ../..
+
+          cp SDL/build-ios/install/lib/*.a lib/darwin/aarch64/
+          cp -R SDL/build-ios/install/include/* ios-deps/include/
+          cp -R SDL/build-ios/install/lib/pkgconfig/* ios-deps/lib/pkgconfig/ 2>/dev/null || true
+
+          # FreeType
+          FT_URL="https://github.com""/freetype/freetype.git"
+          git clone "$FT_URL" --branch VER-2-13-3 --depth 1
+
+          mkdir -p freetype/build-ios
+          cd freetype/build-ios
+
+          cmake .. \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+            -DCMAKE_INSTALL_PREFIX=$PWD/install \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DFT_DISABLE_ZLIB=ON \
+            -DFT_DISABLE_HARFBUZZ=ON \
+            -DFT_DISABLE_BZIP2=ON \
+            -DFT_DISABLE_PNG=ON \
+            -DFT_DISABLE_BROTLI=ON
+
+          cmake --build . --config Release --target install
+
+          cd ../..
+
+          cp freetype/build-ios/install/lib/libfreetype.a freetype/build-ios/install/lib/libfreetype2.a
+          cp freetype/build-ios/install/lib/*.a lib/darwin/aarch64/
+          cp -R freetype/build-ios/install/include/* ios-deps/include/
+          cp -R freetype/build-ios/install/lib/pkgconfig/* ios-deps/lib/pkgconfig/ 2>/dev/null || true
+
+          # JPEG
+          JPEG_URL="https://github.com""/libjpeg-turbo/libjpeg-turbo.git"
+          git clone "$JPEG_URL" --branch 3.0.4 --depth 1
+
+          mkdir -p libjpeg-turbo/build-ios
+          cd libjpeg-turbo/build-ios
+
+          cmake .. \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+            -DCMAKE_INSTALL_PREFIX=$PWD/install \
+            -DENABLE_SHARED=OFF \
+            -DENABLE_STATIC=ON \
+            -DWITH_SIMD=OFF \
+            -DWITH_TURBOJPEG=OFF
+
+          cmake --build . --config Release --target install
+
+          cd ../..
+
+          cp libjpeg-turbo/build-ios/install/lib/libjpeg*.a lib/darwin/aarch64/
+          cp -R libjpeg-turbo/build-ios/install/include/* ios-deps/include/
+
+          # PNG
+          PNG_URL="https://github.com""/pnggroup/libpng.git"
+          git clone "$PNG_URL" --branch v1.6.44 --depth 1
+
+          mkdir -p libpng/build-ios
+          cd libpng/build-ios
+
+          cmake .. \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+            -DCMAKE_INSTALL_PREFIX=$PWD/install \
+            -DPNG_SHARED=OFF \
+            -DPNG_STATIC=ON \
+            -DPNG_TESTS=OFF \
+            -DPNG_EXECUTABLES=OFF
+
+          cmake --build . --config Release --target install
+
+          cd ../..
+
+          cp libpng/build-ios/install/lib/libpng*.a lib/darwin/aarch64/
+          cp libpng/build-ios/install/lib/libpng16.a lib/darwin/aarch64/libpng.a || true
+          cp -R libpng/build-ios/install/include/* ios-deps/include/
+
+          # CURL
+          CURL_URL="https://github.com""/curl/curl.git"
+          git clone "$CURL_URL" --branch curl-8_10_1 --depth 1
+
+          mkdir -p curl/build-ios
+          cd curl/build-ios
+
+          cmake .. \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+            -DCMAKE_INSTALL_PREFIX=$PWD/install \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_CURL_EXE=OFF \
+            -DBUILD_TESTING=OFF \
+            -DCURL_DISABLE_TESTS=ON \
+            -DCURL_USE_OPENSSL=OFF \
+            -DCURL_USE_SECTRANSP=OFF \
+            -DCURL_USE_LIBPSL=OFF \
+            -DUSE_LIBIDN2=OFF \
+            -DCURL_USE_LIBIDN2=OFF \
+            -DHTTP_ONLY=ON \
+            -DCMAKE_USE_LIBSSH2=OFF \
+            -DCURL_BROTLI=OFF \
+            -DCURL_ZSTD=OFF \
+            -DENABLE_ARES=OFF \
+            -DCURL_DISABLE_LDAP=ON
+
+          cmake --build . --config Release --target install
+
+          cd ../..
+
+          cp curl/build-ios/install/lib/libcurl*.a lib/darwin/aarch64/
+          cp -R curl/build-ios/install/include/* ios-deps/include/
+
+      # 7. Configure and Build Source Engine + L4D2
+      - name: Configure and Build Source Engine + L4D2 (iOS)
+        run: |
+          set -o pipefail
+
+          mkdir -p "$PWD/ios-deps/bin"
+          mkdir -p "$PWD/ios-deps/frameworks"
+          mkdir -p "$PWD/ios-deps/include"
+
+          # malloc compatibility header
+          printf '#pragma once\n#include <stdlib.h>\n#include <alloca.h>\n#include <malloc/malloc.h>\n' \
+            > "$PWD/ios-deps/include/malloc.h"
+
+          # SDL2 Framework
+          mkdir -p "$PWD/ios-deps/frameworks/SDL2.framework"
+
+          cp "$PWD/lib/darwin/aarch64/libSDL2.a" \
+            "$PWD/ios-deps/frameworks/SDL2.framework/SDL2"
+
+          rm -rf "$PWD/ios-deps/frameworks/SDL2.framework/Headers"
+
+          cp -R "$PWD/ios-deps/include/SDL2" \
+            "$PWD/ios-deps/frameworks/SDL2.framework/Headers"
+
+          cat > "$PWD/ios-deps/frameworks/SDL2.framework/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+          "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleExecutable</key>
+              <string>SDL2</string>
+              <key>CFBundleIdentifier</key>
+              <string>org.libsdl.SDL2</string>
+              <key>CFBundlePackageType</key>
+              <string>FMWK</string>
+              <key>CFBundleVersion</key>
+              <string>2.30.0</string>
+          </dict>
+          </plist>
+          PLIST
+
+          # SDL2 config
+          cat > "$PWD/ios-deps/bin/sdl2-config" <<EOF
+          #!/bin/sh
+          for arg in "\$@"; do
+            case "\$arg" in
+              --version) echo "2.30.0" ;;
+              --cflags) echo "-I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -D_THREAD_SAFE" ;;
+              --libs|--static-libs) echo "-F$PWD/ios-deps/frameworks -framework SDL2" ;;
+            esac
+          done
+          EOF
+
+          chmod +x "$PWD/ios-deps/bin/sdl2-config"
+
+          # Source compatibility patches
+          python3 - <<'PYTHON'
+          import os
+          import re
+
+          path = "common/GL/glext.h"
+
+          with open(path, "r", encoding="utf-8", errors="ignore") as f:
+              src = f.read()
+
+          src = re.sub(
+              r"const\s+GLchar\s*\*\s*",
+              "const GLchar* const *",
+              src
+          )
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(src)
+
+          sdlmgr = "appframework/sdlmgr.cpp"
+
+          with open(sdlmgr, "r", encoding="utf-8", errors="ignore") as f:
+              lines = f.readlines()
+
+          egl_hint = re.compile(
+              r"\b(EGL|eglGet|eglInitialize|eglChoose|eglCreate|eglQuery|NativeDisplayType|dlopen|dlsym|RTLD_LAZY)\b"
+          )
+
+          ifdef_pat = re.compile(
+              r"^(\s*)#\sifdef\s+(ANDROID|TOGLES)\b(.)$"
+          )
+
+          cond_pat = re.compile(
+              r"^(\s*#\s*(?:if|elif)\s+)(.*)$"
+          )
+
+          togles_pat = re.compile(
+              r"\bdefined\s*(?:\(\s*)?(?:ANDROID|TOGLES)\s*\)?"
+          )
+
+          out = []
+
+          for i, line in enumerate(lines):
+              window = "".join(lines[i:min(len(lines), i + 25)])
+
+              m_def = ifdef_pat.match(line)
+              m_cond = cond_pat.match(line)
+
+              if m_def and egl_hint.search(window):
+                  line = (
+                      f"{m_def.group(1)}#if defined(ANGLE) || "
+                      f"(defined({m_def.group(2)}) && !defined(IOS))"
+                      f"{m_def.group(3)}\n"
+                  )
+
+              elif (
+                  m_cond
+                  and togles_pat.search(m_cond.group(2))
+                  and egl_hint.search(window)
+              ):
+                  line = (
+                      f"{m_cond.group(1)}defined(ANGLE) || "
+                      f"(({m_cond.group(2).strip()}) && !defined(IOS))\n"
+                  )
+
+              out.append(line)
+
+          with open(sdlmgr, "w", encoding="utf-8") as f:
+              f.writelines(out)
+
+          inc_egl_pat = re.compile(
+              r'^\s*#\s*include\s+[<"]EGL/[^>"]+[>"]'
+          )
+
+          inc_malloc_pat = re.compile(
+              r'^(\s*#\s*include\s+)[<"]malloc.h[>"]'
+          )
+
+          src_exts = (
+              ".h", ".hpp", ".hxx", ".hh",
+              ".cpp", ".cxx", ".cc", ".c", ".mm", ".m"
+          )
+
+          skip_dirs = {
+              ".git",
+              "build",
+              "SDL",
+              "freetype",
+              "libjpeg-turbo",
+              "libpng",
+              "curl",
+              "ios-deps",
+              "l4d2_src"
+          }
+
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [
+                  d for d in dirs
+                  if d not in skip_dirs
+              ]
+
+              for name in files:
+                  if name.lower().endswith(src_exts):
+                      fpath = os.path.join(root, name)
+
+                      with open(
+                          fpath,
+                          "r",
+                          encoding="utf-8",
+                          errors="ignore"
+                      ) as f:
+                          flines = f.readlines()
+
+                      changed = False
+                      new_lines = []
+
+                      for fline in flines:
+                          if inc_egl_pat.match(fline):
+                              new_lines.append(
+                                  f"#if defined(ANGLE) || !defined(IOS)\n"
+                                  f"{fline}"
+                                  f"#endif\n"
+                              )
+                              changed = True
+
+                          elif inc_malloc_pat.match(fline):
+                              new_lines.append(
+                                  inc_malloc_pat.sub(
+                                      r"\1<malloc/malloc.h>",
+                                      fline
+                                  )
+                              )
+                              changed = True
+
+                          else:
+                              new_lines.append(fline)
+
+                      if changed:
+                          with open(fpath, "w", encoding="utf-8") as f:
+                              f.writelines(new_lines)
+
+          PYTHON
+
+          # iOS compiler configuration
+          export SDL2CONFIG="$PWD/ios-deps/bin/sdl2-config"
+          export PKG_CONFIG_LIBDIR="$PWD/ios-deps/lib/pkgconfig"
+
+          export IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+
+          export COMMON_FLAGS="-w -arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -include alloca.h -include OpenGLES/ES3/gl.h -include OpenGLES/ES3/glext.h -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2 -F$PWD/ios-deps/frameworks"
+
+          export CC="$(xcrun --sdk iphoneos --find clang)"
+          export CXX="$(xcrun --sdk iphoneos --find clang++)"
+
+          export CFLAGS="$COMMON_FLAGS"
+          export CXXFLAGS="$COMMON_FLAGS"
+
+          export LDFLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -F$PWD/ios-deps/frameworks -L$PWD/lib/darwin/aarch64 -lz"
+
+          # Waf configure
+          python3 waf configure \
+            --ios \
+            --togles \
+            --skip-sdl2-sanity-check \
+            -T release
+
+          # Waf build
+          python3 waf build -k 2>&1 | tee build.log || {
+            echo "=== L4D2 DERLEME HATALARI ==="
+            grep -E "fatal error:|error:" build.log | sort -u | head -n 60
+            exit 1
+          }
+
+          # Collect build outputs
+          mkdir -p ios-out
+
+          find build -type f \
+            \( -name "*.dylib" -o -name "*launcher*" \) \
+            -exec cp {} ios-out/ \;
+
+          echo "=== IOS BUILD OUTPUTS ==="
+          ls -la ios-out
+
+      # 8. Upload Compiled iOS L4D2 Outputs
+      - name: Upload Compiled iOS L4D2 Outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-l4d2-build
+          path: ios-out
+          if-no-files-found: error

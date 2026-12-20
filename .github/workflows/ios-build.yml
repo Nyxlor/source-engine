@@ -26,7 +26,7 @@ jobs:
         path: |
           ios-deps
           lib/darwin/aarch64
-        key: ios-arm64-deps-v2
+        key: ios-arm64-deps-v3
 
     - name: Build iOS ARM64 Dependencies
       if: steps.cache-ios-deps.outputs.cache-hit != 'true'
@@ -76,7 +76,7 @@ jobs:
         CURL_URL="https://github.com""/curl/curl.git"
         git clone "$CURL_URL" --branch curl-8_10_1 --depth 1
         mkdir -p curl/build-ios && cd curl/build-ios
-        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DBUILD_SHARED_LIBS=OFF -DBUILD_CURL_EXE=OFF -DBUILD_TESTING=OFF -DCURL_DISABLE_TESTS=ON -DCURL_USE_OPENSSL=OFF -DCURL_USE_SECTRANSP=OFF -DCURL_USE_LIBPSL=OFF -DHTTP_ONLY=ON -DCMAKE_USE_LIBSSH2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DENABLE_ARES=OFF -DCURL_DISABLE_LDAP=ON
+        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DBUILD_SHARED_LIBS=OFF -DBUILD_CURL_EXE=OFF -DBUILD_TESTING=OFF -DCURL_DISABLE_TESTS=ON -DCURL_USE_OPENSSL=OFF -DCURL_USE_SECTRANSP=OFF -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF -DCURL_USE_LIBIDN2=OFF -DHTTP_ONLY=ON -DCMAKE_USE_LIBSSH2=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF -DENABLE_ARES=OFF -DCURL_DISABLE_LDAP=ON
         cmake --build . --config Release --target install
         cd ../..
         cp curl/build-ios/install/lib/libcurl*.a lib/darwin/aarch64/
@@ -84,24 +84,24 @@ jobs:
 
     - name: Configure and Build Source Engine (iOS)
       run: |
+        set -o pipefail
+
         mkdir -p "$PWD/ios-deps/bin" "$PWD/ios-deps/include" "$PWD/ios-deps/frameworks/SDL2.framework"
         printf '#pragma once\n#include <stdlib.h>\n#include <alloca.h>\n#include <malloc/malloc.h>\n' > "$PWD/ios-deps/include/malloc.h"
 
         cp "$PWD/lib/darwin/aarch64/libSDL2.a" "$PWD/ios-deps/frameworks/SDL2.framework/SDL2"
         rm -rf "$PWD/ios-deps/frameworks/SDL2.framework/Headers"
         cp -R "$PWD/ios-deps/include/SDL2" "$PWD/ios-deps/frameworks/SDL2.framework/Headers"
-        cat > "$PWD/ios-deps/frameworks/SDL2.framework/Info.plist" <<'PLIST'
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
-        <plist version="1.0">
-        <dict>
-          <key>CFBundleExecutable</key><string>SDL2</string>
-          <key>CFBundleIdentifier</key><string>org.libsdl.SDL2</string>
-          <key>CFBundlePackageType</key><string>FMWK</string>
-          <key>CFBundleVersion</key><string>2.30.0</string>
-        </dict>
-        </plist>
-        PLIST
+        printf '%s\n' \
+          '<?xml version="1.0" encoding="UTF-8"?>' \
+          '<plist version="1.0">' \
+          '<dict>' \
+          '  <key>CFBundleExecutable</key><string>SDL2</string>' \
+          '  <key>CFBundleIdentifier</key><string>org.libsdl.SDL2</string>' \
+          '  <key>CFBundlePackageType</key><string>FMWK</string>' \
+          '  <key>CFBundleVersion</key><string>2.30.0</string>' \
+          '</dict>' \
+          '</plist>' > "$PWD/ios-deps/frameworks/SDL2.framework/Info.plist"
 
         cat > "$PWD/ios-deps/bin/sdl2-config" <<EOF
         #!/bin/sh
@@ -187,7 +187,7 @@ jobs:
           cat build/config.log || true
           exit 1
         }
-        set -o pipefail
+
         python3 waf build -k 0 2>&1 | tee build.log || {
           echo "=== BENZERSIZ DERLEME VE LINK HATALARI ==="
           grep -E "fatal error:|error:|Undefined symbols|ld:" build.log | sort -u | head -n 60

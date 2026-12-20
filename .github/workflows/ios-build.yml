@@ -26,12 +26,12 @@ jobs:
         path: |
           ios-deps
           lib/darwin/aarch64
-        key: ios-arm64-deps-v1
+        key: ios-arm64-deps-v2
 
     - name: Build iOS ARM64 Dependencies
       if: steps.cache-ios-deps.outputs.cache-hit != 'true'
       run: |
-        mkdir -p lib/darwin/aarch64 ios-deps/include
+        mkdir -p lib/darwin/aarch64 ios-deps/include ios-deps/lib/pkgconfig ios-deps/bin
 
         SDL_URL="https://github.com""/libsdl-org/SDL.git"
         git clone "$SDL_URL" -b SDL2 --depth 1
@@ -41,6 +41,7 @@ jobs:
         cd ../..
         cp SDL/build-ios/install/lib/*.a lib/darwin/aarch64/
         cp -R SDL/build-ios/install/include/* ios-deps/include/
+        cp -R SDL/build-ios/install/lib/pkgconfig/* ios-deps/lib/pkgconfig/ 2>/dev/null || true
 
         FT_URL="https://github.com""/freetype/freetype.git"
         git clone "$FT_URL" --branch VER-2-13-3 --depth 1
@@ -51,6 +52,7 @@ jobs:
         cp freetype/build-ios/install/lib/libfreetype.a freetype/build-ios/install/lib/libfreetype2.a
         cp freetype/build-ios/install/lib/*.a lib/darwin/aarch64/
         cp -R freetype/build-ios/install/include/* ios-deps/include/
+        cp -R freetype/build-ios/install/lib/pkgconfig/* ios-deps/lib/pkgconfig/ 2>/dev/null || true
 
         JPEG_URL="https://github.com""/libjpeg-turbo/libjpeg-turbo.git"
         git clone "$JPEG_URL" --branch 3.0.4 --depth 1
@@ -82,6 +84,21 @@ jobs:
 
     - name: Configure and Build Source Engine (iOS)
       run: |
+        mkdir -p "$PWD/ios-deps/bin"
+        cat > "$PWD/ios-deps/bin/sdl2-config" <<EOF
+        #!/bin/sh
+        for arg in "\$@"; do
+          case "\$arg" in
+            --version) echo "2.30.0" ;;
+            --cflags) echo "-I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -D_THREAD_SAFE" ;;
+            --libs|--static-libs) echo "-L$PWD/lib/darwin/aarch64 -lSDL2" ;;
+          esac
+        done
+        EOF
+        chmod +x "$PWD/ios-deps/bin/sdl2-config"
+
+        export SDL2CONFIG="$PWD/ios-deps/bin/sdl2-config"
+        export PKG_CONFIG_LIBDIR="$PWD/ios-deps/lib/pkgconfig"
         export IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
         export COMMON_FLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2"
         export CC="$(xcrun --sdk iphoneos --find clang)"

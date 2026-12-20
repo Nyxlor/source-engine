@@ -105,6 +105,26 @@ jobs:
         src = re.sub(r"const\s+GLchar\s*\*\s*\*", "const GLchar* const *", src)
         with open(path, "w", encoding="utf-8") as f:
             f.write(src)
+
+        sdlmgr = "appframework/sdlmgr.cpp"
+        with open(sdlmgr, "r", encoding="utf-8", errors="ignore") as f:
+            lines = f.readlines()
+        egl_hint = re.compile(r"\b(EGL|eglGet|eglInitialize|eglChoose|eglCreate|eglQuery|NativeDisplayType|dlopen|dlsym|RTLD_LAZY)\b")
+        ifdef_pat = re.compile(r"^(\s*)#\s*ifdef\s+(ANDROID|TOGLES)\b(.*)$")
+        cond_pat = re.compile(r"^(\s*#\s*(?:if|elif)\s+)(.*)$")
+        togles_pat = re.compile(r"\bdefined\s*\(\s*(?:ANDROID|TOGLES)\s*\)|\bdefined\s+(?:ANDROID|TOGLES)\b")
+        out = []
+        for i, line in enumerate(lines):
+            window = "".join(lines[i:min(len(lines), i + 25)])
+            m_def = ifdef_pat.match(line)
+            m_cond = cond_pat.match(line)
+            if m_def and egl_hint.search(window):
+                line = f"{m_def.group(1)}#if defined(ANGLE) || (defined({m_def.group(2)}) && !defined(IOS)){m_def.group(3)}\n"
+            elif m_cond and togles_pat.search(m_cond.group(2)) and egl_hint.search(window):
+                line = f"{m_cond.group(1)}defined(ANGLE) || (({m_cond.group(2).strip()}) && !defined(IOS))\n"
+            out.append(line)
+        with open(sdlmgr, "w", encoding="utf-8") as f:
+            f.writelines(out)
         EOF
 
         export SDL2CONFIG="$PWD/ios-deps/bin/sdl2-config"

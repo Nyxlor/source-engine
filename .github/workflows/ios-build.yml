@@ -538,7 +538,7 @@ jobs:
           )
 
           inc_malloc_pat = re.compile(
-              r'^(\s*#\s*include\s+)[<"]malloc.h[>"]'
+              r'^(\s*#\s*include\s+)[<"]malloc\.h[>"]'
           )
 
           src_exts = (

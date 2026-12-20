@@ -19,35 +19,59 @@ jobs:
         python-version: '3.10'
     - run: brew install cmake pkg-config
 
-    - name: Build SDL2 and FreeType2 for iOS (ARM64)
+    - name: Build iOS ARM64 Dependencies
       run: |
+        mkdir -p lib/darwin/aarch64
+
         SDL_URL="https://github.com""/libsdl-org/SDL.git"
         git clone "$SDL_URL" -b SDL2 --depth 1
         mkdir -p SDL/build-ios && cd SDL/build-ios
         cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DSDL_SHARED=OFF -DSDL_STATIC=ON
         cmake --build . --config Release --target install
         cd ../..
+        cp SDL/build-ios/install/lib/*.a lib/darwin/aarch64/
 
         FT_URL="https://github.com""/freetype/freetype.git"
         git clone "$FT_URL" --branch VER-2-13-3 --depth 1
         mkdir -p freetype/build-ios && cd freetype/build-ios
         cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DBUILD_SHARED_LIBS=OFF -DFT_DISABLE_ZLIB=ON -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON -DFT_DISABLE_BROTLI=ON
         cmake --build . --config Release --target install
-        cp install/lib/libfreetype.a install/lib/libfreetype2.a
+        cd ../..
+        cp freetype/build-ios/install/lib/libfreetype.a freetype/build-ios/install/lib/libfreetype2.a
+        cp freetype/build-ios/install/lib/*.a lib/darwin/aarch64/
+
+        JPEG_URL="https://github.com""/libjpeg-turbo/libjpeg-turbo.git"
+        git clone "$JPEG_URL" --branch 3.0.4 --depth 1
+        mkdir -p libjpeg-turbo/build-ios && cd libjpeg-turbo/build-ios
+        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_SIMD=OFF
+        cmake --build . --config Release --target install
+        cd ../..
+        cp libjpeg-turbo/build-ios/install/lib/libjpeg.a lib/darwin/aarch64/
+
+        PNG_URL="https://github.com""/pnggroup/libpng.git"
+        git clone "$PNG_URL" --branch v1.6.44 --depth 1
+        mkdir -p libpng/build-ios && cd libpng/build-ios
+        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DPNG_SHARED=OFF -DPNG_STATIC=ON -DPNG_TESTS=OFF -DPNG_EXECUTABLES=OFF
+        cmake --build . --config Release --target install
+        cd ../..
+        cp libpng/build-ios/install/lib/libpng*.a lib/darwin/aarch64/
+        cp libpng/build-ios/install/lib/libpng16.a lib/darwin/aarch64/libpng.a || true
 
     - name: Configure and Build Source Engine (iOS)
       run: |
         export SDL2_DIR="$PWD/SDL/build-ios/install"
         export FT_DIR="$PWD/freetype/build-ios/install"
-        export PKG_CONFIG_LIBDIR="$SDL2_DIR/lib/pkgconfig:$FT_DIR/lib/pkgconfig"
+        export JPEG_DIR="$PWD/libjpeg-turbo/build-ios/install"
+        export PNG_DIR="$PWD/libpng/build-ios/install"
+        export PKG_CONFIG_LIBDIR="$SDL2_DIR/lib/pkgconfig:$FT_DIR/lib/pkgconfig:$JPEG_DIR/lib/pkgconfig:$PNG_DIR/lib/pkgconfig"
 
         export IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-        export COMMON_FLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -I$SDL2_DIR/include/SDL2 -I$FT_DIR/include/freetype2"
+        export COMMON_FLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -I$SDL2_DIR/include/SDL2 -I$FT_DIR/include/freetype2 -I$JPEG_DIR/include -I$PNG_DIR/include"
         export CC="$(xcrun --sdk iphoneos --find clang)"
         export CXX="$(xcrun --sdk iphoneos --find clang++)"
         export CFLAGS="$COMMON_FLAGS"
         export CXXFLAGS="$COMMON_FLAGS"
-        export LDFLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -L$SDL2_DIR/lib -L$FT_DIR/lib -lz"
+        export LDFLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -L$PWD/lib/darwin/aarch64 -lz"
 
         python3 waf configure --ios --togles --skip-sdl2-sanity-check -T release || {
           echo "=== WAF HELP ==="

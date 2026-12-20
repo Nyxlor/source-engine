@@ -85,7 +85,7 @@ jobs:
     - name: Configure and Build Source Engine (iOS)
       run: |
         mkdir -p "$PWD/ios-deps/bin" "$PWD/ios-deps/include"
-        printf '#pragma once\n#include <stdlib.h>\n#include <malloc/malloc.h>\n' > "$PWD/ios-deps/include/malloc.h"
+        printf '#pragma once\n#include <stdlib.h>\n#include <alloca.h>\n#include <malloc/malloc.h>\n' > "$PWD/ios-deps/include/malloc.h"
 
         cat > "$PWD/ios-deps/bin/sdl2-config" <<EOF
         #!/bin/sh
@@ -158,7 +158,7 @@ jobs:
         export SDL2CONFIG="$PWD/ios-deps/bin/sdl2-config"
         export PKG_CONFIG_LIBDIR="$PWD/ios-deps/lib/pkgconfig"
         export IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-        export COMMON_FLAGS="-w -arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -include OpenGLES/ES3/gl.h -include OpenGLES/ES3/glext.h -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2"
+        export COMMON_FLAGS="-w -arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -include alloca.h -include OpenGLES/ES3/gl.h -include OpenGLES/ES3/glext.h -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2"
         export CC="$(xcrun --sdk iphoneos --find clang)"
         export CXX="$(xcrun --sdk iphoneos --find clang++)"
         export CFLAGS="$COMMON_FLAGS"
@@ -173,7 +173,8 @@ jobs:
         }
         set -o pipefail
         python3 waf build -k 0 2>&1 | tee build.log || {
-          echo "=== BENZERSIZ DERLEME HATALARI ==="
-          grep -E "fatal error:|error:" build.log | sort -u | head -n 60
+          echo "=== BENZERSIZ DERLEME VE LINK HATALARI ==="
+          grep -E "fatal error:|error:|Undefined symbols|ld:" build.log | sort -u | head -n 60
+          grep -A 15 "Undefined symbols" build.log | head -n 45 || true
           exit 1
         }

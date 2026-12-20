@@ -98,7 +98,7 @@ jobs:
         chmod +x "$PWD/ios-deps/bin/sdl2-config"
 
         python3 - <<'EOF'
-        import re
+        import os, re
         path = "common/GL/glext.h"
         with open(path, "r", encoding="utf-8", errors="ignore") as f:
             src = f.read()
@@ -113,7 +113,6 @@ jobs:
         ifdef_pat = re.compile(r"^(\s*)#\s*ifdef\s+(ANDROID|TOGLES)\b(.*)$")
         cond_pat = re.compile(r"^(\s*#\s*(?:if|elif)\s+)(.*)$")
         togles_pat = re.compile(r"\bdefined\s*\(\s*(?:ANDROID|TOGLES)\s*\)|\bdefined\s+(?:ANDROID|TOGLES)\b")
-        inc_egl_pat = re.compile(r'^\s*#\s*include\s+[<"]EGL/[^>"]+[>"]')
         out = []
         for i, line in enumerate(lines):
             window = "".join(lines[i:min(len(lines), i + 25)])
@@ -123,17 +122,36 @@ jobs:
                 line = f"{m_def.group(1)}#if defined(ANGLE) || (defined({m_def.group(2)}) && !defined(IOS)){m_def.group(3)}\n"
             elif m_cond and togles_pat.search(m_cond.group(2)) and egl_hint.search(window):
                 line = f"{m_cond.group(1)}defined(ANGLE) || (({m_cond.group(2).strip()}) && !defined(IOS))\n"
-            elif inc_egl_pat.match(line):
-                line = f"#if defined(ANGLE) || !defined(IOS)\n{line}#endif\n"
             out.append(line)
         with open(sdlmgr, "w", encoding="utf-8") as f:
             f.writelines(out)
+
+        inc_egl_pat = re.compile(r'^\s*#\s*include\s+[<"]EGL/[^>"]+[>"]')
+        skip_dirs = {".git", "build", "SDL", "freetype", "libjpeg-turbo", "libpng", "curl", "ios-deps"}
+        for root, dirs, files in os.walk("."):
+            dirs[:] = [d for d in dirs if d not in skip_dirs]
+            for name in files:
+                if name.endswith((".h", ".hpp", ".cpp", ".c", ".mm", ".m")):
+                    fpath = os.path.join(root, name)
+                    with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
+                        flines = f.readlines()
+                    changed = False
+                    new_lines = []
+                    for fline in flines:
+                        if inc_egl_pat.match(fline):
+                            new_lines.append(f"#if defined(ANGLE) || !defined(IOS)\n{fline}#endif\n")
+                            changed = True
+                        else:
+                            new_lines.append(fline)
+                    if changed:
+                        with open(fpath, "w", encoding="utf-8") as f:
+                            f.writelines(new_lines)
         EOF
 
         export SDL2CONFIG="$PWD/ios-deps/bin/sdl2-config"
         export PKG_CONFIG_LIBDIR="$PWD/ios-deps/lib/pkgconfig"
         export IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-        export COMMON_FLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -include OpenGLES/ES3/gl.h -include OpenGLES/ES3/glext.h -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2"
+        export COMMON_FLAGS="-w -arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -include OpenGLES/ES3/gl.h -include OpenGLES/ES3/glext.h -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2"
         export CC="$(xcrun --sdk iphoneos --find clang)"
         export CXX="$(xcrun --sdk iphoneos --find clang++)"
         export CFLAGS="$COMMON_FLAGS"

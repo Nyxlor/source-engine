@@ -84,8 +84,24 @@ jobs:
 
     - name: Configure and Build Source Engine (iOS)
       run: |
-        mkdir -p "$PWD/ios-deps/bin" "$PWD/ios-deps/include"
+        mkdir -p "$PWD/ios-deps/bin" "$PWD/ios-deps/include" "$PWD/ios-deps/frameworks/SDL2.framework"
         printf '#pragma once\n#include <stdlib.h>\n#include <alloca.h>\n#include <malloc/malloc.h>\n' > "$PWD/ios-deps/include/malloc.h"
+
+        cp "$PWD/lib/darwin/aarch64/libSDL2.a" "$PWD/ios-deps/frameworks/SDL2.framework/SDL2"
+        rm -rf "$PWD/ios-deps/frameworks/SDL2.framework/Headers"
+        cp -R "$PWD/ios-deps/include/SDL2" "$PWD/ios-deps/frameworks/SDL2.framework/Headers"
+        cat > "$PWD/ios-deps/frameworks/SDL2.framework/Info.plist" <<'PLIST'
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+        <plist version="1.0">
+        <dict>
+          <key>CFBundleExecutable</key><string>SDL2</string>
+          <key>CFBundleIdentifier</key><string>org.libsdl.SDL2</string>
+          <key>CFBundlePackageType</key><string>FMWK</string>
+          <key>CFBundleVersion</key><string>2.30.0</string>
+        </dict>
+        </plist>
+        PLIST
 
         cat > "$PWD/ios-deps/bin/sdl2-config" <<EOF
         #!/bin/sh
@@ -93,7 +109,7 @@ jobs:
           case "\$arg" in
             --version) echo "2.30.0" ;;
             --cflags) echo "-I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -D_THREAD_SAFE" ;;
-            --libs|--static-libs) echo "-L$PWD/lib/darwin/aarch64 -lSDL2" ;;
+            --libs|--static-libs) echo "-F$PWD/ios-deps/frameworks -framework SDL2" ;;
           esac
         done
         EOF
@@ -158,12 +174,12 @@ jobs:
         export SDL2CONFIG="$PWD/ios-deps/bin/sdl2-config"
         export PKG_CONFIG_LIBDIR="$PWD/ios-deps/lib/pkgconfig"
         export IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-        export COMMON_FLAGS="-w -arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -include alloca.h -include OpenGLES/ES3/gl.h -include OpenGLES/ES3/glext.h -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2"
+        export COMMON_FLAGS="-w -arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -include alloca.h -include OpenGLES/ES3/gl.h -include OpenGLES/ES3/glext.h -I$PWD/ios-deps/include -I$PWD/ios-deps/include/SDL2 -I$PWD/ios-deps/include/freetype2 -F$PWD/ios-deps/frameworks"
         export CC="$(xcrun --sdk iphoneos --find clang)"
         export CXX="$(xcrun --sdk iphoneos --find clang++)"
         export CFLAGS="$COMMON_FLAGS"
         export CXXFLAGS="$COMMON_FLAGS"
-        export LDFLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -L$PWD/lib/darwin/aarch64 -lz"
+        export LDFLAGS="-arch arm64 -isysroot $IOS_SDK -miphoneos-version-min=14.0 -F$PWD/ios-deps/frameworks -L$PWD/lib/darwin/aarch64 -lz"
 
         python3 waf configure --ios --togles --skip-sdl2-sanity-check -T release || {
           echo "=== WAF HELP ==="

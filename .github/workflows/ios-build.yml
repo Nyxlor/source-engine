@@ -113,6 +113,7 @@ jobs:
         ifdef_pat = re.compile(r"^(\s*)#\s*ifdef\s+(ANDROID|TOGLES)\b(.*)$")
         cond_pat = re.compile(r"^(\s*#\s*(?:if|elif)\s+)(.*)$")
         togles_pat = re.compile(r"\bdefined\s*\(\s*(?:ANDROID|TOGLES)\s*\)|\bdefined\s+(?:ANDROID|TOGLES)\b")
+        inc_egl_pat = re.compile(r'^\s*#\s*include\s+[<"]EGL/[^>"]+[>"]')
         out = []
         for i, line in enumerate(lines):
             window = "".join(lines[i:min(len(lines), i + 25)])
@@ -122,6 +123,8 @@ jobs:
                 line = f"{m_def.group(1)}#if defined(ANGLE) || (defined({m_def.group(2)}) && !defined(IOS)){m_def.group(3)}\n"
             elif m_cond and togles_pat.search(m_cond.group(2)) and egl_hint.search(window):
                 line = f"{m_cond.group(1)}defined(ANGLE) || (({m_cond.group(2).strip()}) && !defined(IOS))\n"
+            elif inc_egl_pat.match(line):
+                line = f"#if defined(ANGLE) || !defined(IOS)\n{line}#endif\n"
             out.append(line)
         with open(sdlmgr, "w", encoding="utf-8") as f:
             f.writelines(out)

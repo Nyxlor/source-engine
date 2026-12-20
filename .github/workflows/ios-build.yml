@@ -127,11 +127,12 @@ jobs:
             f.writelines(out)
 
         inc_egl_pat = re.compile(r'^\s*#\s*include\s+[<"]EGL/[^>"]+[>"]')
+        inc_malloc_pat = re.compile(r'^(\s*#\s*include\s+)[<"]malloc\.h[>"]')
         skip_dirs = {".git", "build", "SDL", "freetype", "libjpeg-turbo", "libpng", "curl", "ios-deps"}
         for root, dirs, files in os.walk("."):
             dirs[:] = [d for d in dirs if d not in skip_dirs]
             for name in files:
-                if name.endswith((".h", ".hpp", ".cpp", ".c", ".mm", ".m")):
+                if name.endswith((".h", ".hpp", ".hxx", ".cpp", ".c", ".mm", ".m")):
                     fpath = os.path.join(root, name)
                     with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
                         flines = f.readlines()
@@ -140,6 +141,9 @@ jobs:
                     for fline in flines:
                         if inc_egl_pat.match(fline):
                             new_lines.append(f"#if defined(ANGLE) || !defined(IOS)\n{fline}#endif\n")
+                            changed = True
+                        elif inc_malloc_pat.match(fline):
+                            new_lines.append(inc_malloc_pat.sub(r"\1<malloc/malloc.h>", fline))
                             changed = True
                         else:
                             new_lines.append(fline)

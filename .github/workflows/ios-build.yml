@@ -84,7 +84,9 @@ jobs:
 
     - name: Configure and Build Source Engine (iOS)
       run: |
-        mkdir -p "$PWD/ios-deps/bin"
+        mkdir -p "$PWD/ios-deps/bin" "$PWD/ios-deps/include"
+        printf '#pragma once\n#include <stdlib.h>\n#include <malloc/malloc.h>\n' > "$PWD/ios-deps/include/malloc.h"
+
         cat > "$PWD/ios-deps/bin/sdl2-config" <<EOF
         #!/bin/sh
         for arg in "\$@"; do
@@ -128,11 +130,12 @@ jobs:
 
         inc_egl_pat = re.compile(r'^\s*#\s*include\s+[<"]EGL/[^>"]+[>"]')
         inc_malloc_pat = re.compile(r'^(\s*#\s*include\s+)[<"]malloc\.h[>"]')
+        src_exts = (".h", ".hpp", ".hxx", ".hh", ".cpp", ".cxx", ".cc", ".c", ".mm", ".m")
         skip_dirs = {".git", "build", "SDL", "freetype", "libjpeg-turbo", "libpng", "curl", "ios-deps"}
         for root, dirs, files in os.walk("."):
             dirs[:] = [d for d in dirs if d not in skip_dirs]
             for name in files:
-                if name.endswith((".h", ".hpp", ".hxx", ".cpp", ".c", ".mm", ".m")):
+                if name.lower().endswith(src_exts):
                     fpath = os.path.join(root, name)
                     with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
                         flines = f.readlines()
@@ -169,8 +172,8 @@ jobs:
           exit 1
         }
         set -o pipefail
-        python3 waf build 2>&1 | tee build.log || {
-          echo "=== GERCEK DERLEME HATALARI ==="
-          grep -n -E "fatal error:|error:" build.log | head -n 40
+        python3 waf build -k 0 2>&1 | tee build.log || {
+          echo "=== BENZERSIZ DERLEME HATALARI ==="
+          grep -E "fatal error:|error:" build.log | sort -u | head -n 60
           exit 1
         }

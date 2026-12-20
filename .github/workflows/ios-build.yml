@@ -43,10 +43,10 @@ jobs:
         JPEG_URL="https://github.com""/libjpeg-turbo/libjpeg-turbo.git"
         git clone "$JPEG_URL" --branch 3.0.4 --depth 1
         mkdir -p libjpeg-turbo/build-ios && cd libjpeg-turbo/build-ios
-        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_SIMD=OFF
+        cmake .. -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 -DCMAKE_INSTALL_PREFIX=$PWD/install -DENABLE_SHARED=OFF -DENABLE_STATIC=ON -DWITH_SIMD=OFF -DWITH_TURBOJPEG=OFF
         cmake --build . --config Release --target install
         cd ../..
-        cp libjpeg-turbo/build-ios/install/lib/libjpeg.a lib/darwin/aarch64/
+        cp libjpeg-turbo/build-ios/install/lib/libjpeg*.a lib/darwin/aarch64/
 
         PNG_URL="https://github.com""/pnggroup/libpng.git"
         git clone "$PNG_URL" --branch v1.6.44 --depth 1

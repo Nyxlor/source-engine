@@ -474,7 +474,7 @@ jobs:
               src = f.read()
 
           src = re.sub(
-              r"const\s+GLchar\s*\*\s*",
+              r"const\s+GLchar\s*\*\s*\*",
               "const GLchar* const *",
               src
           )

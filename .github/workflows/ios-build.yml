@@ -36,7 +36,7 @@ jobs:
 
           cp -R l4d2_src/client/* game/client/
           cp -R l4d2_src/server/* game/server/
-          cp -R l4d2_src/shared/* game/shared/
+          cp -Rn l4d2_src/shared/* game/shared/ || true
 
           cp /tmp/engine_client_wscript game/client/wscript
           cp /tmp/engine_server_wscript game/server/wscript

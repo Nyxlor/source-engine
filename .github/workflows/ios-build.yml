@@ -174,7 +174,7 @@ jobs:
               with open(out_wscript, "w", encoding="utf-8") as f:
                   f.write(content)
 
-          client_incs = [
+          client_incs = engine_incs + [
               ".",
               "terror",
               "terror/vgui",
@@ -205,7 +205,7 @@ jobs:
               client_incs,
           )
 
-          server_incs = [
+          server_incs = engine_incs + [
               ".",
               "nextbot",
               "nextbot/player",

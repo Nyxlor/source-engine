@@ -427,6 +427,29 @@ jobs:
           # malloc compatibility header
           printf '#pragma once\n#include <stdlib.h>\n#include <alloca.h>\n#include <malloc/malloc.h>\n' \
             > "$PWD/ios-deps/include/malloc.h"
+          
+          mkdir -p "$PWD/ios-deps/include/videocfg"
+          printf '#pragma once\n' > "$PWD/ios-deps/include/videocfg/videocfg.h"
+          printf '#pragma once\nclass ISPSharedMemory { public: virtual ~ISPSharedMemory() {} };\n' \
+            > "$PWD/ios-deps/include/ispsharedmemory.h"
+
+          python3 - <<'EDICTPATCH'
+          import re
+
+          edict_path = "public/edict.h"
+          with open(edict_path, "r", encoding="utf-8", errors="ignore") as f:
+              src = f.read()
+
+          if "edict_t *pEdicts;" not in src:
+              src = re.sub(
+                  r"(class\s+CGlobalVars\b[^{]*\{)",
+                  r"\1\npublic:\n\tedict_t *pEdicts;",
+                  src,
+                  count=1,
+              )
+              with open(edict_path, "w", encoding="utf-8") as f:
+                  f.write(src)
+          EDICTPATCH
 
           # SDL2 Framework
           mkdir -p "$PWD/ios-deps/frameworks/SDL2.framework"

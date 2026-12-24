@@ -429,17 +429,33 @@ jobs:
             > "$PWD/ios-deps/include/malloc.h"
           
           mkdir -p "$PWD/ios-deps/include/videocfg"
-          printf '#pragma once\n' > "$PWD/ios-deps/include/videocfg/videocfg.h"
-          printf '#pragma once\nclass ISPSharedMemory { public: virtual ~ISPSharedMemory() {} };\n' \
-            > "$PWD/ios-deps/include/ispsharedmemory.h"
+          cat > "$PWD/ios-deps/include/videocfg/videocfg.h" <<'VIDEOCFG'
+          #pragma once
+          enum CPULevel_t { CPU_LEVEL_UNKNOWN = -1, CPU_LEVEL_LOW = 0, CPU_LEVEL_MEDIUM = 1, CPU_LEVEL_HIGH = 2, CPU_LEVEL_PC_COUNT = 3 };
+          enum GPULevel_t { GPU_LEVEL_UNKNOWN = -1, GPU_LEVEL_LOW = 0, GPU_LEVEL_MEDIUM = 1, GPU_LEVEL_HIGH = 2, GPU_LEVEL_VERYHIGH = 3, GPU_LEVEL_PC_COUNT = 4 };
+          #ifndef MAX_SPLITSCREEN_PLAYERS
+          #define MAX_SPLITSCREEN_PLAYERS 1
+          #endif
+          inline bool IsSplitScreenSupported() { return false; }
+          VIDEOCFG
+
+          cat > "$PWD/ios-deps/include/ispsharedmemory.h" <<'SPSHMEM'
+          #pragma once
+          class ISPSharedMemory {
+          public:
+            virtual ~ISPSharedMemory() {}
+            virtual bool Init( int nSize ) { return false; }
+            virtual void *Base() { return 0; }
+            virtual void Release() {}
+          };
+          SPSHMEM
 
           python3 - <<'EDICTPATCH'
-          import re
+          import os, re
 
           edict_path = "public/edict.h"
           with open(edict_path, "r", encoding="utf-8", errors="ignore") as f:
               src = f.read()
-
           if "edict_t *pEdicts;" not in src:
               src = re.sub(
                   r"(class\s+CGlobalVars\b[^{]*\{)",
@@ -449,6 +465,35 @@ jobs:
               )
               with open(edict_path, "w", encoding="utf-8") as f:
                   f.write(src)
+
+          plat_path = "public/tier0/platform.h"
+          with open(plat_path, "r", encoding="utf-8", errors="ignore") as f:
+              psrc = f.read()
+          if "TEMPLATE_STATIC" not in psrc:
+              psrc += "\n#ifndef TEMPLATE_STATIC\n#define TEMPLATE_STATIC\n#endif\n"
+              with open(plat_path, "w", encoding="utf-8") as f:
+                  f.write(psrc)
+
+          for iface_path, cls_name in (
+              ("public/cdll_int.h", "IVEngineClient"),
+              ("public/eiface.h", "IVEngineServer"),
+          ):
+              if not os.path.isfile(iface_path):
+                  continue
+              with open(iface_path, "r", encoding="utf-8", errors="ignore") as f:
+                  isrc = f.read()
+              if "GetSinglePlayerSharedMemorySpace" not in isrc:
+                  isrc = (
+                      '#include "ispsharedmemory.h"\n'
+                      + re.sub(
+                          rf"(class\s+{cls_name}\b[^{{]*\{{)",
+                          r"\1\npublic:\n\tvirtual ISPSharedMemory *GetSinglePlayerSharedMemorySpace( const char *szName, int ent_num = 1 ) { return 0; }",
+                          isrc,
+                          count=1,
+                      )
+                  )
+                  with open(iface_path, "w", encoding="utf-8") as f:
+                      f.write(isrc)
           EDICTPATCH
 
           # SDL2 Framework

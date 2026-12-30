@@ -1,0 +1,39 @@
+name: Auto Rerun Cancelled iOS Build
+
+on:
+  workflow_run:
+    workflows: ["iOS Native Build"]
+    types:
+      - completed
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  rerun-if-cancelled:
+    if: github.event.workflow_run.conclusion == 'cancelled'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch iOS Native Build Again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          RECENT_CANCELLED=$(gh run list \
+            --repo "$REPO" \
+            --workflow "ios-build.yml" \
+            --limit 10 \
+            --json conclusion \
+            --jq '[.[] | select(.conclusion == "cancelled")] | length')
+
+          echo "Son 10 kosudaki iptal sayisi: $RECENT_CANCELLED"
+          if [ "$RECENT_CANCELLED" -ge 10 ]; then
+            echo "Ust uste 10 iptal sinirina ulasildi, durduruluyor."
+            exit 0
+          fi
+
+          gh workflow run "ios-build.yml" \
+            --repo "$REPO" \
+            --ref "$REF"
